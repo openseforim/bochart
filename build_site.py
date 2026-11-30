@@ -928,23 +928,60 @@ catalogue; <b>guess</b> = check.</p>
     return page_html("Names · Bochart, Hierozoicon", body)
 
 
-def hebrew_html() -> str:
-    """The concordance of the Hebrew-letter strings (concordance.py), for a reader's QA."""
+LETTERS = [("א", "alef"), ("ב", "bet"), ("ג", "gimel"), ("ד", "dalet"), ("ה", "he"), ("ו", "vav"), ("ז", "zayin"),
+           ("ח", "het"), ("ט", "tet"), ("י", "yod"), ("כ", "kaf"), ("ל", "lamed"), ("מ", "mem"), ("נ", "nun"),
+           ("ס", "samekh"), ("ע", "ayin"), ("פ", "pe"), ("צ", "tsadi"), ("ק", "qof"), ("ר", "resh"), ("ש", "shin"),
+           ("ת", "tav")]
+
+
+def hebrew_pages() -> dict:
+    """The concordance of the Hebrew-letter strings (concordance.py), for a reader's QA: hebrew.html (the letters, a
+    search over all rows, the look-alikes) and one page per first letter, hebrew-<letter>.html. One page of 4,000
+    rows (2.9 MB, 62,000 elements) took seconds to lay out on a phone (review 30-Nov-2026)."""
     import concordance as C
-    occ = C.rows()
+    occ = sorted(C.rows(), key=lambda r: (r["key"], int(r["vol"]), int(r["page"])))
     ws = [w for w in C.words(occ) if w["looks_like"]]
     titles = {d["slug"]: d["title"].split(":")[0].replace("chapter ", "ch. ") for d in DOCS}
     esc = html.escape
-    rows = "".join(
-        f'<tr><td><bdi class="heb" dir="rtl">{esc(r["hebrew"])}</bdi></td>'
-        f'<td>{esc(r["before"])} <b><bdi class="heb" dir="rtl">{esc(r["hebrew"])}</bdi></b> {esc(r["after"])}</td>'
-        f'<td><i>{esc(r["romanization"])}</i></td>'
-        f'<td><a href="{r["site_url"].rsplit("/", 1)[1]}">{esc(titles[r["chapter"]])}</a>'
-        f'{" (note)" if r["part"] == "note" else ""}<br><a class="pg" href="{r["scan_url"]}" target="_blank" '
-        f'rel="noopener" title="Scan of this page">{"I" * int(r["vol"])},&nbsp;{r["page"]}</a></td>'
-        f'<td><input type="checkbox" class="flag" aria-label="Flag this row" '
-        f'data-k="{esc(r["hebrew"])}|{esc(r["romanization"])}|{r["page"]}|{r["chapter"]}"></td></tr>'
-        for r in sorted(occ, key=lambda r: (r["key"], int(r["vol"]), int(r["page"]))))
+    names = dict(LETTERS)
+    by = {h: [r for r in occ if r["key"][:1] == h] for h, _ in LETTERS}
+    other = [r for r in occ if r["key"][:1] not in names]
+    if other:
+        by.setdefault("א", []).extend(other)  # none in the data now; kept on a page rather than lost
+
+    def page_label(r):
+        return f'{"I" * int(r["vol"])}, {r["page"]}'
+
+    def row(r):
+        return (f'<tr><td><bdi class="heb" dir="rtl">{esc(r["hebrew"])}</bdi></td>'
+                f'<td>{esc(r["before"])} <b><bdi class="heb" dir="rtl">{esc(r["hebrew"])}</bdi></b> {esc(r["after"])}</td>'
+                f'<td><i>{esc(r["romanization"])}</i></td>'
+                f'<td><a href="{r["site_url"].rsplit("/", 1)[1]}">{esc(titles[r["chapter"]])}</a>'
+                f'{" (note)" if r["part"] == "note" else ""}<br><a class="pg" href="{r["scan_url"]}" target="_blank" '
+                f'rel="noopener" title="Scan of this page">{"I" * int(r["vol"])},&nbsp;{r["page"]}</a></td>'
+                f'<td><input type="checkbox" class="flag" aria-label="Flag this row" '
+                f'data-k="{esc(r["hebrew"])}|{esc(r["romanization"])}|{r["page"]}|{r["chapter"]}"></td></tr>')
+
+    def letters_nav(current=""):
+        items = []
+        for h, n in LETTERS:
+            label = f'<bdi class="heb" dir="rtl">{h}</bdi> <span>{len(by[h])}</span>'
+            if h == current:
+                items.append(f'<a href="hebrew-{n}.html" aria-current="page">{label}</a>')
+            else:
+                items.append(f'<a href="hebrew-{n}.html">{label}</a>')
+        return '<nav class="letters" aria-label="First letter">' + "".join(items) + "</nav>"
+
+    flagbar = ('<div class="flagbar"><b id="nflag">0</b> flagged (on all letters) · '
+               '<button type="button" id="copyflags">Copy the flagged rows</button>{only} '
+               '<button type="button" id="clearflags">Clear</button> <span id="flagmsg"></span></div>')
+    csv = (f'<a href="{REPO}/blob/main/data/concordance/hebrew.csv">hebrew.csv</a>, '
+           f'<a href="{REPO}/blob/main/data/concordance/hebrew_words.csv">hebrew_words.csv</a>')
+    pages = {}
+    # search data for the overview: Hebrew, romanization, chapter, page, letter page (loaded only when used)
+    pages["hebrew.json"] = json.dumps(
+        [[r["hebrew"], r["romanization"], titles[r["chapter"]], page_label(r), names.get(r["key"][:1], "alef")]
+         for r in occ], ensure_ascii=False, separators=(",", ":"))
     like = "".join(
         f'<tr><td><bdi class="heb" dir="rtl">{esc(w["word"])}</bdi></td><td>{w["count"]}</td>'
         f'<td><bdi class="heb" dir="rtl">{esc(w["looks_like"])}</bdi></td><td>{esc(w["pages"])}</td></tr>'
@@ -953,20 +990,18 @@ def hebrew_html() -> str:
 <main class="index">
 <h1>Hebrew concordance</h1>
 <p class="lede">Every string in Hebrew letters (Hebrew and Aramaic) in the chapters published so far:
-{len(occ):,} strings, {len({r["key"] for r in occ}):,} distinct, in alphabetical order, each with the words
-around it, Bochart's romanization where one follows, and a link to the scan. This is a list for
+{len(occ):,} strings, {len({r["key"] for r in occ}):,} distinct, in alphabetical order on one page for each first letter,
+each with the words around it, Bochart's romanization where one follows, and a link to the scan. This is a list for
 checking: the text is a machine transcription, and in this type ד and ר, ה, ח and ת, ו, ז, י and ן, ב and
-כ are hard to tell apart. The same rows as a spreadsheet:
-<a href="{REPO}/blob/main/data/concordance/hebrew.csv">hebrew.csv</a>,
-<a href="{REPO}/blob/main/data/concordance/hebrew_words.csv">hebrew_words.csv</a>.</p>
-<p>To report wrong readings: tick <b>Flag</b> on each row (the ticks are kept in this browser), then copy
-the list and send it.</p>
-<div class="flagbar"><b id="nflag">0</b> flagged · <button type="button" id="copyflags">Copy the flagged rows</button>
-<button type="button" id="onlyflags">Show only flagged</button> <button type="button" id="clearflags">Clear</button>
-<span id="flagmsg"></span></div>
-<input id="filter" type="search" placeholder="Filter, e.g. שפן or saphan or a page number" aria-label="Filter">
-<table class="abbr conc"><thead><tr><th>Hebrew</th><th>Context</th><th>Romanization</th><th>Chapter, page</th><th>Flag</th></tr></thead>
-<tbody>{rows}</tbody></table>
+כ are hard to tell apart. The same rows as a spreadsheet: {csv}.</p>
+<p>To report wrong readings: tick <b>Flag</b> on each row (the ticks are kept in this browser, for all letters),
+then copy the list and send it.</p>
+{flagbar.format(only="")}
+{letters_nav()}
+<h2 id="find">Find in all letters</h2>
+<input id="cfind" type="search" placeholder="e.g. שפן or saphan or a page number (II, 486)" aria-label="Find in all letters">
+<p id="cfound" class="muted" aria-live="polite"></p>
+<table class="abbr conc" id="cres" hidden><thead><tr><th>Hebrew</th><th>Romanization</th><th>Chapter, page</th><th>In the list</th></tr></thead><tbody></tbody></table>
 <h2 id="lookalikes">Words with a look-alike</h2>
 <p>{len(ws)} words that differ from another word of the concordance only by letters that look alike in this
 type (the count of the other word in brackets). Most are different words; a word found once beside a
@@ -974,8 +1009,32 @@ frequent look-alike is the first place to check. Rarest first.</p>
 <table class="abbr"><thead><tr><th>Word</th><th>Count</th><th>Looks like</th><th>Pages (vol. 2; III,5 = vol. 3, p. 5)</th></tr></thead>
 <tbody>{like}</tbody></table>
 </main>
+<script>{FLAG_JS}{FIND_JS}</script>"""
+    pages["hebrew.html"] = page_html("Hebrew concordance · Bochart, Hierozoicon", body)
+    for i, (h, n) in enumerate(LETTERS):
+        rows = by[h]
+        prev = LETTERS[i - 1] if i else None
+        nxt = LETTERS[i + 1] if i + 1 < len(LETTERS) else None
+        step = " · ".join(x for x in (
+            f'<a href="hebrew-{prev[1]}.html">← <bdi class="heb" dir="rtl">{prev[0]}</bdi></a>' if prev else "",
+            '<a href="hebrew.html">All letters and search</a>',
+            f'<a href="hebrew-{nxt[1]}.html"><bdi class="heb" dir="rtl">{nxt[0]}</bdi> →</a>' if nxt else "") if x)
+        body = f"""{header("hebrew.html")}
+<main class="index">
+<h1>Hebrew concordance: <bdi class="heb" dir="rtl">{h}</bdi></h1>
+<p class="lede">{len(rows):,} strings that begin with <bdi class="heb" dir="rtl">{h}</bdi> ({n}), of {len(occ):,} in
+the <a href="hebrew.html">Hebrew concordance</a>. A list for checking the machine transcription; the same rows as a
+spreadsheet: {csv}.</p>
+{letters_nav(h)}
+{flagbar.format(only=' <button type="button" id="onlyflags">Show only flagged</button>')}
+<input id="filter" type="search" placeholder="Filter, e.g. {h} or a romanization or a page number" aria-label="Filter">
+<table class="abbr conc"><thead><tr><th>Hebrew</th><th>Context</th><th>Romanization</th><th>Chapter, page</th><th>Flag</th></tr></thead>
+<tbody>{"".join(row(r) for r in rows)}</tbody></table>
+<p class="letterstep">{step}</p>
+</main>
 <script>{FLAG_JS}</script>"""
-    return page_html("Hebrew concordance · Bochart, Hierozoicon", body)
+        pages[f"hebrew-{n}.html"] = page_html(f"Hebrew concordance: {h} · Bochart, Hierozoicon", body)
+    return pages
 
 
 FLAG_JS = """(function(){
@@ -990,10 +1049,39 @@ FLAG_JS = """(function(){
     var t='hebrew\\tromanization\\tpage\\tchapter\\n'+Object.keys(set).map(function(k){return k.split('|').join('\\t')}).join('\\n');
     var done=function(){msg.textContent=' copied '+Object.keys(set).length+' rows'};
     if(navigator.clipboard) navigator.clipboard.writeText(t).then(done,function(){prompt('Copy:',t)}); else prompt('Copy:',t);});
-  var only=false;
-  document.getElementById('onlyflags').addEventListener('click',function(){only=!only;this.textContent=only?'Show all':'Show only flagged';
+  var only=false, ob=document.getElementById('onlyflags');
+  if(ob) ob.addEventListener('click',function(){only=!only;this.textContent=only?'Show all':'Show only flagged';
     boxes.forEach(function(b){b.closest('tr').style.display=(!only||b.checked)?'':'none';});});
   document.getElementById('clearflags').addEventListener('click',function(){if(!confirm('Remove all flags?'))return;set={};boxes.forEach(function(b){b.checked=false});save();});
+  // a letter page opened from the search on hebrew.html (?q=...): the filter is filled in (app.js filters)
+  var q=new URLSearchParams(location.search).get('q'), f=document.getElementById('filter');
+  if(q&&f) document.addEventListener('DOMContentLoaded',function(){f.value=q;f.dispatchEvent(new Event('input'));});
+})();"""
+
+FIND_JS = """(function(){
+  var box=document.getElementById('cfind'), out=document.getElementById('cfound'), tab=document.getElementById('cres'),
+    tb=tab.querySelector('tbody'), data=null, t=null;
+  function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+  function norm(s){return String(s).toLowerCase().replace(/[\\u0591-\\u05C7]/g,'').replace(/\\s+/g,' ');}
+  function show(){
+    var q=norm(box.value.trim());
+    if(q.length<2){tab.hidden=true;out.textContent='';return;}
+    var hits=data.filter(function(r){return norm(r.join(' ')).indexOf(q)>=0;});
+    out.textContent=hits.length+' rows'+(hits.length>200?' (the first 200 shown)':'');
+    tb.innerHTML=hits.slice(0,200).map(function(r){
+      return '<tr><td><bdi class="heb" dir="rtl">'+esc(r[0])+'</bdi></td><td><i>'+esc(r[1])+'</i></td><td>'+esc(r[2])+', '+esc(r[3])+
+        '</td><td><a href="hebrew-'+r[4]+'.html?q='+encodeURIComponent(r[0])+'">open</a></td></tr>';}).join('');
+    tab.hidden=!hits.length;
+  }
+  box.addEventListener('input',function(){
+    clearTimeout(t);
+    t=setTimeout(function(){
+      if(data) return show();
+      out.textContent='Loading…';
+      fetch('hebrew.json').then(function(r){return r.json();}).then(function(d){data=d;show();},
+        function(){out.textContent='The list could not be loaded.';});
+    },150);
+  });
 })();"""
 
 # SBL book names in the order of the canon (the English has "Deut 14:13"; translate.modern_citations)
@@ -1259,7 +1347,7 @@ input#filter{width:100%;padding:.5rem .7rem;font:inherit;border:1px solid var(--
 table.abbr{width:100%;border-collapse:collapse;font-size:.92rem}
 table.abbr th,table.abbr td{text-align:left;vertical-align:top;padding:.35rem .5rem;border-bottom:1px solid var(--line)}
 table.abbr td:first-child{white-space:nowrap;font-weight:600}
-table.conc{table-layout:fixed}table.conc td:first-child{white-space:normal;overflow-wrap:anywhere}
+.letters{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 16px}.letters a{display:inline-flex;gap:6px;align-items:baseline;padding:4px 10px;border:1px solid var(--line);border-radius:6px;text-decoration:none}.letters a span{font-size:.8em;color:var(--muted)}.letters a[aria-current]{background:var(--panel);border-color:var(--accent)}.letterstep{margin:18px 0}#cfind{width:100%;max-width:520px;padding:6px 8px;font:inherit}table.conc{table-layout:fixed}table.conc td:first-child{white-space:normal;overflow-wrap:anywhere}
 table.conc th:nth-child(1){width:20%}table.conc th:nth-child(2){width:47%}table.conc th:nth-child(3){width:13%}table.conc th:nth-child(5){width:5%}
 footer{max-width:1200px;margin:2rem auto;padding:1rem;color:var(--muted);font-size:.85rem;border-top:1px solid var(--line)}
 @media (max-width:760px){body{font-size:calc(16px*var(--fs,1))}.row{grid-template-columns:1fr;gap:0}.cell.de{border-bottom:1px dashed var(--line)}table.abbr td:nth-child(3),table.abbr th:nth-child(3){display:none}}
@@ -1563,7 +1651,10 @@ def main():
     (OUT / "index.html").write_text(index_html(), encoding="utf-8")
     (OUT / "abbreviations.html").write_text(abbreviations_html(), encoding="utf-8")
     (OUT / "names.html").write_text(names_html(), encoding="utf-8")
-    (OUT / "hebrew.html").write_text(hebrew_html(), encoding="utf-8")
+    for old in OUT.glob("hebrew-*.html"):  # letter pages: written again below
+        old.unlink()
+    for name, text in hebrew_pages().items():
+        (OUT / name).write_text(text, encoding="utf-8")
     (OUT / "passages.html").write_text(passages_html(), encoding="utf-8")
     (OUT / "search.html").write_text(search_html(), encoding="utf-8")
     for d in CONTENTS + DOCS:
@@ -1574,7 +1665,7 @@ def main():
         print(f"wrote docs/{d['slug']}.html")
     import concordance  # the same rows as CSV, for a spreadsheet
     concordance.main()
-    print("wrote docs/index.html, docs/abbreviations.html, docs/names.html, docs/hebrew.html")
+    print("wrote docs/index.html, docs/abbreviations.html, docs/names.html, docs/hebrew.html and hebrew-*.html")
     print(f"scan crops: {SCAN_STATS['matched']} paragraph parts placed by their text, "
           f"{SCAN_STATS['counted']} by line count")
 

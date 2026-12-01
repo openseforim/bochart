@@ -64,7 +64,7 @@ against the 1789 print (link above), which is much clearer than the MDZ scan.
 
 ## Kraken with the Qoruyo Serto model: it reads the blocks
 
-Installed by the owner on 20-Nov-2026 in `C:\Users\ezrab\Ezra Brandt\Claude\syriac-ocr\` (Python 3.12 venv, kraken 7.1.1;
+Installed by the owner on 20-Nov-2026 in `C:\Users\ezrab\Ezra Brandt\Claude\judaica\syriac-ocr\` (Python 3.12 venv, kraken 7.1.1;
 on Windows `coremltools` builds from source and works). `kraken get` does not know the Qoruyo DOIs ("No metadata
 found"); the two model files were downloaded from Zenodo directly (CC-BY-4.0): `serto_print_best_02.mlmodel`
 (recognition, record 17406677) and `syr_print_seg03_91.mlmodel` (segmentation, record 17406626). On the line crops of

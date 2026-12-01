@@ -822,33 +822,45 @@ def vol_span(ds: list[dict]) -> str:
 
 
 def index_html() -> str:
+    """Home page: the contents in the shared layout (openseforim-site/tools/toc.py), a group per Book of the
+    Hierozoicon (the first open), one line per chapter: number, title, Hebrew name; the notes folded below."""
+    sys.path.insert(0, str(ROOT.resolve().parent / "openseforim-site" / "tools"))
+    import toc
     docs = done_docs()
-    groups = {}
+    by = {}
     for d in docs:
-        groups.setdefault(d["title"].split(", chapter")[0], []).append(d)
-    jump = " · ".join(f'<a href="#g{i}">{html.escape(BOOK_NAMES.get(g, g))}</a> ({len(ds)})'
-                      for i, (g, ds) in enumerate(groups.items()))
-    items = "".join(
-        f'<h2 class="grp" id="g{i}">{html.escape(BOOK_NAMES.get(g, g))} <span>{len(ds)} chapters · {vol_span(ds)}</span></h2><ul class="docs">'
-        + "".join(f'<li><a href="{d["slug"]}.html"><strong><span class="chn">Ch. '
-                  f'{d["title"].split("chapter ")[1].split(":")[0]}</span> {html.escape(d["title"].split(": ", 1)[1])}'
-                  f'</strong></a><span>{html.escape(d["sub"])}</span></li>' for d in ds) + "</ul>"
-        for i, (g, ds) in enumerate(groups.items()))
-    span = vol_span(docs)
+        by.setdefault(d["title"].split(", chapter")[0], []).append(d)
+    groups = []
+    for i, (g, ds) in enumerate(by.items()):
+        name = BOOK_NAMES.get(g, g)
+        title, _, desc = name.partition(": ")
+        items = []
+        for d in ds:
+            he = re.search(r"[א-ת][א-תְ-ׇ'\"״׳ ]*", d["sub"].split(" · ")[-1])
+            items.append({"href": f'{d["slug"]}.html', "n": d["title"].split("chapter ")[1].split(":")[0],
+                          "title": html.escape(d["title"].split(": ", 1)[1]),
+                          "he": he.group(0).strip() if he else ""})
+        groups.append({"title": title, "desc": desc[:1].upper() + desc[1:] if desc else "", "open": i == 0,
+                       "sections": [{"label": "", "items": items}]})
+    extras = ("Indexes: Bible passages, search, abbreviations, names, Hebrew words",
+              [("passages.html", "Index of Bible passages"), ("search.html", "Search"),
+               ("abbreviations.html", "Abbreviations and short references"), ("names.html", "Names"),
+               ("hebrew.html", "Hebrew words (concordance)")])
+    contents = toc.render(groups, extras=extras, note=f"Translated so far: {len(docs)} chapters, {vol_span(docs)}.")
     body = f"""{header("index.html")}
 <main class="index">
 <h1>Samuel Bochart, <i>Hierozoicon</i></h1>
+<p class="sub">Every animal in the Bible (London 1663), in Latin with an English translation, chapter by chapter</p>
+{contents}
+<details class="os-edition"><summary>About this edition: the book, the method, related projects</summary>
 <p class="lede"><i>Hierozoicon, sive bipertitum opus de animalibus Sacrae Scripturae</i> (London 1663):
 the standard early-modern study of every animal in the Bible, in Latin with Greek, Hebrew, Aramaic,
 Syriac and much Arabic, and a main source for later work on the animals of the Bible and the Talmud.
 No modern translation exists. This project gives it chapter by chapter, in the edition of
-E. F. C. Rosenmüller (Leipzig 1793–96), with an English translation. Done so
-far: {len(docs)} chapters, {span}. Find a verse in the <a href="passages.html">index of
-Bible passages</a>, or a word in the <a href="search.html">search</a>.</p>
-<p class="jump">{jump}</p>
+E. F. C. Rosenmüller (Leipzig 1793–96), with an English translation. Find a verse in the
+<a href="passages.html">index of Bible passages</a>, or a word in the <a href="search.html">search</a>.</p>
 <p class="lede">Related: <a href="{LEWYSOHN}">Lewysohn, <i>Die Zoologie des Talmuds</i></a> (1858) and
 the <a href="{FACTCHECK}">Talmud zoology fact-check</a> (claim 7: the hyrax and the hare).</p>
-{items}
 <h2>What this is</h2>
 <ul class="plain">
 <li>The transcription and the translation are made with Claude Opus 5.5. Every word where a
@@ -858,9 +870,10 @@ by eye; three pages (II, 410, 422, 428) were checked by hand.</li>
 book and chapter numbers; “p. 1012” in Rosenmüller's notes is a column of 1663.</li>
 <li>Abbreviations and names are identified from tables reviewed by hand (<a href="abbreviations.html">abbreviations</a>,
 <a href="names.html">names</a>); “general knowledge” or “guess” marks an identification that is not certain.</li>
-<li>Each page links to the scan: please check it before citing anything.</li>
 <li>Code, data, method and costs: <a href="{REPO}">{REPO.split("//")[1]}</a>.</li>
 </ul>
+</details>
+<p class="sub">Each page links to the scan: please check it before citing anything.</p>
 </main>"""
     return page_html("Bochart, Hierozoicon · reading edition", body, DESC)
 

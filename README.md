@@ -1,4 +1,6 @@
-# bochart-hierozoicon
+# Samuel Bochart, *Hierozoicon*: Latin text and English translation
+
+**Read it online: <https://openseforim.org/bochart/>**
 
 Cite as: [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24458141.svg)](https://doi.org/10.5281/zenodo.24458141) (Zenodo; this DOI always points to the newest release)
 

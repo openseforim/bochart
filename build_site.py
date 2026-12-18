@@ -822,10 +822,9 @@ def vol_span(ds: list[dict]) -> str:
 
 
 def index_html() -> str:
-    """Home page: the contents in the shared layout (openseforim-site/tools/toc.py), a group per Book of the
+    """Home page: the contents in the shared layout (the build kit, oskit.toc), a group per Book of the
     Hierozoicon (the first open), one line per chapter: number, title, Hebrew name; the notes folded below."""
-    sys.path.insert(0, str(ROOT.resolve().parent / "openseforim-site" / "tools"))
-    import toc
+    from oskit import toc  # the shared build kit (openseforim/kit, module oskit.toc)
     docs = done_docs()
     by = {}
     for d in docs:
@@ -1688,15 +1687,12 @@ if __name__ == "__main__":
 
 
 # --- Open Seforim post-build: canonical and social tags, descriptions, lang, CSS/JS version stamps.
-# The tool lives in the org site clone (openseforim-site/tools/postbuild.py); the build stops if it is missing or fails.
+# The tool is in the build kit (oskit.postbuild, repo openseforim/kit); the build stops if it fails.
 def _os_postbuild():
     import subprocess
     from pathlib import Path as _P
     claude = _P(__file__).resolve().parents[1]
-    tool = claude / "openseforim-site" / "tools" / "postbuild.py"
-    if not tool.exists():
-        sys.exit(f"Open Seforim postbuild not found: {tool} (clone openseforim-site beside this repo)")
-    subprocess.run([sys.executable, str(tool), "bochart", str(claude / "bochart-hierozoicon/docs")], check=True)
+    subprocess.run([sys.executable, "-m", "oskit.postbuild", "bochart", str(claude / "bochart-hierozoicon/docs")], check=True)
 
 
 if __name__ == "__main__":
